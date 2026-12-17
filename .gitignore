@@ -42,5 +42,6 @@ coverage/
 Thumbs.db
 
 # Misc
+.env
 .turbo
 .eslintcache

@@ -1,0 +1,39 @@
+name: Render and Supabase health check
+
+on:
+  schedule:
+    # Every ten minutes, offset from the busy top of the hour. UTC.
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: render-supabase-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Render and its Supabase database
+        env:
+          # Optional GitHub repository variable; no database credentials needed here.
+          HEALTH_URL: ${{ vars.RENDER_HEALTH_URL || 'https://ai-virtual-jewelry-try-on.onrender.com/api/health' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            --connect-timeout 20 --max-time 90 \
+            --retry 2 --retry-delay 10 --retry-max-time 220 \
+            --get --data-urlencode 'check=database' \
+            --output health.json "$HEALTH_URL"
+          python3 - <<'PY'
+          import json
+          with open("health.json", encoding="utf-8") as response:
+              health = json.load(response)
+          if health.get("status") != "ok" or health.get("database") != "ok":
+              raise SystemExit("Health check failed: Render or Supabase is unavailable, or the database-check endpoint has not been deployed.")
+          print("Render and Supabase health checks passed.")
+          PY

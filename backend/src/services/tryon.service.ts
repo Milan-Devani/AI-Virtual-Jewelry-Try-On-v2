@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from "uuid";
 import sharp from "sharp";
 import { getStorageProvider } from "../storage/index.js";
-import { geminiImageService } from "./gemini.service.js";
+import { getTryOnProvider } from "./tryon-provider.js";
 import { validateUploadedImage } from "../validators/imageValidator.js";
 import { validateTryOnCompatibility } from "./vision-validator.service.js";
 import { buildTryOnPrompt } from "../prompts/prompt-builder.js";
@@ -49,6 +49,7 @@ export class TryOnService {
     );
 
     const isAiModelMode = input.mode === "ai-model";
+    const imageProvider = getTryOnProvider(input.mode);
 
     // 1. Strict Format & Dimension Validation
     let modelValidation = undefined;
@@ -58,7 +59,7 @@ export class TryOnService {
     const jewelryValidation = await validateUploadedImage(input.jewelryImage, "jewelry");
 
     // 2. AI Vision & Anatomical Compatibility Check (Top/Bottom/Category Mismatch)
-    if (input.modelImage && modelValidation) {
+    if (input.modelImage && modelValidation && imageProvider.name === "gemini") {
       const visionCheck = await validateTryOnCompatibility({
         modelBuffer: input.modelImage.buffer,
         modelMime: modelValidation.mimeType || "image/jpeg",
@@ -139,8 +140,9 @@ export class TryOnService {
         imageSize,
       });
 
-      // 6. Generate with Gemini
-      const generatedRaw = await geminiImageService.generateTryOn({
+      // 6. Pass the same prompt and references to the configured provider.
+      logger.info({ provider: imageProvider.name }, "Generating reference image");
+      const generatedRaw = await imageProvider.service.generateTryOn({
         modelBuffer: input.modelImage ? input.modelImage.buffer : undefined,
         modelMime: modelValidation?.mimeType || "image/jpeg",
         jewelryBuffer: input.jewelryImage.buffer,

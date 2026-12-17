@@ -9,6 +9,7 @@ import { GenerationSettings } from "../components/ai-tryon/GenerationSettings";
 import { AiModelCustomizer } from "../components/ai-tryon/AiModelCustomizer";
 import { LiveProgress } from "../components/ai-tryon/LiveProgress";
 import { ResultSection } from "../components/result/ResultSection";
+import { TextImageCreator } from "../components/ai-tryon/TextImageCreator";
 import { DirectVideoCreator } from "../components/ai-tryon/DirectVideoCreator";
 import { MultiImagePhotoshoot } from "../components/ai-tryon/MultiImagePhotoshoot";
 import { HistoryModal } from "../components/result/HistoryModal";
@@ -27,7 +28,7 @@ import {
   AiModelConfig,
   PhotoshootCampaignResult,
 } from "../types";
-import { generateTryOnApi, ApiErrorWithDetails, GeneratedVideoResult } from "../services/api";
+import { generateTryOnApi, getReferenceImageProvider, ApiErrorWithDetails, GeneratedVideoResult } from "../services/api";
 import { JEWELRY_CATEGORIES } from "../constants/categories";
 import { Sparkles, AlertTriangle, ArrowRight, Camera, Wand2, Film, Video } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +68,11 @@ export default function TryOnWorkspacePage() {
   const [isSettingsOpen, setIsSettingsOpen] = React.useState(false);
 
   // Workflow Mode State: Upload Human Model vs Generate AI Virtual Model
-  const [tryOnMode, setTryOnMode] = React.useState<TryOnMode>("custom-model");
+  const [tryOnMode, setTryOnMode] = React.useState<TryOnMode | "text-to-image">("custom-model");
+  const [referenceProvider, setReferenceProvider] = React.useState<"cloudflare" | "gemini" | null>(null);
+  React.useEffect(() => {
+    getReferenceImageProvider().then(setReferenceProvider).catch(() => setReferenceProvider(null));
+  }, []);
   const [videoInitialImageUrl, setVideoInitialImageUrl] = React.useState<string | null>(null);
   const [videoInitialCategory, setVideoInitialCategory] = React.useState<string | null>(null);
   const [videoStoryboardImages, setVideoStoryboardImages] = React.useState<string[] | null>(null);
@@ -128,6 +133,12 @@ export default function TryOnWorkspacePage() {
   // Generation status
   const [isGenerating, setIsGenerating] = React.useState(false);
   const [generationError, setGenerationError] = React.useState<string | null>(null);
+  const [generationErrorCode, setGenerationErrorCode] = React.useState<string | null>(null);
+  const switchToCloudflare = () => {
+    setGenerationError(null);
+    setGenerationErrorCode(null);
+    setTryOnMode("text-to-image");
+  };
   const [result, setResult] = React.useState<TryOnGenerationResult | null>(null);
 
   // Lifted state for Photoshoot Campaign & Video Results
@@ -262,7 +273,7 @@ export default function TryOnWorkspacePage() {
         modelFile: isAiModelMode ? null : modelState.file,
         jewelryFile: jewelryState.file,
         category: selectedCategory === "custom-combo" ? "custom" : selectedCategory,
-        mode: tryOnMode,
+        mode: tryOnMode === "text-to-image" ? "custom-model" : tryOnMode,
         modelConfig: isAiModelMode ? aiModelConfig : undefined,
         customCategoryName: isCustom ? customCategoryName : undefined,
         customPlacement: isCustom ? customPlacement : undefined,
@@ -291,6 +302,7 @@ export default function TryOnWorkspacePage() {
         "We couldn't generate the try-on image this time. Your uploaded files are preserved.";
 
       setGenerationError(errorMsg);
+      setGenerationErrorCode(apiErr?.code || null);
 
       // Check membership, auth, or limit errors first
       if (
@@ -353,7 +365,7 @@ export default function TryOnWorkspacePage() {
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Editorial Hero */}
-        <Hero />
+        <Hero textToImage={tryOnMode === "text-to-image"} cloudflareTryOn={tryOnMode === "custom-model" && referenceProvider === "cloudflare"} />
 
         {/* Main Workspace Card */}
         <Card className="w-full bg-white border border-[#E8E1D6] rounded-3xl shadow-card overflow-visible">
@@ -365,7 +377,9 @@ export default function TryOnWorkspacePage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#1A1715]">
-                    {tryOnMode === "multi-img"
+                    {tryOnMode === "text-to-image"
+                      ? "Text to Image"
+                      : tryOnMode === "multi-img"
                       ? "AI Jewelry Product Photoshoot Generator"
                       : tryOnMode === "image-to-video"
                       ? "AI Video Runway Studio"
@@ -374,7 +388,9 @@ export default function TryOnWorkspacePage() {
                       : "AI Try-On Studio Workspace"}
                   </h2>
                   <p className="text-xs sm:text-sm text-[#7A736B] mt-1">
-                    {tryOnMode === "multi-img"
+                    {tryOnMode === "text-to-image"
+                      ? "Describe a new image and generate it with Cloudflare Workers AI"
+                      : tryOnMode === "multi-img"
                       ? "Upload 1 single jewelry product image to synthesize a 5-image commercial campaign set"
                       : tryOnMode === "image-to-video"
                       ? "Upload any jewelry image to render 1080p cinematic Reels & Shorts with Google Veo 3.1"
@@ -396,8 +412,12 @@ export default function TryOnWorkspacePage() {
                 )}
               </div>
 
-              {/* Row 2: Mode Switcher Tabs (Balanced 4-Column Responsive Grid) */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#F0EBE3] border border-[#E4DCD0] w-full">
+              {/* Mode Switcher Tabs */}
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-1.5 p-1.5 rounded-2xl bg-[#F0EBE3] border border-[#E4DCD0] w-full">
+                <button type="button" disabled={isGenerating} onClick={switchToCloudflare}
+                  className={cn("w-full py-2.5 px-3 rounded-xl text-xs font-semibold", tryOnMode === "text-to-image" ? "bg-white shadow-sm text-[#1A1715]" : "text-[#7A736B]")}>
+                  Cloudflare · Text to Image
+                </button>
                 <button
                   type="button"
                   disabled={isGenerating}
@@ -466,7 +486,9 @@ export default function TryOnWorkspacePage() {
               </div>
             </div>
 
-            {tryOnMode === "multi-img" ? (
+            {tryOnMode === "text-to-image" ? (
+              <TextImageCreator />
+            ) : tryOnMode === "multi-img" ? (
               <MultiImagePhotoshoot
                 onOpenHistory={() => setIsHistoryOpen(true)}
                 initialImageUrl={jewelryState.previewUrl}
@@ -508,6 +530,10 @@ export default function TryOnWorkspacePage() {
               <>
 
             {/* Studio Workspace Layout */}
+            <div className="rounded-xl border border-[#E4DCD0] bg-[#FCFAF6] p-4 text-sm space-y-2">
+              <p><strong>{isAiModelMode ? "Gemini product-only generation" : referenceProvider === "cloudflare" ? "Cloudflare FLUX.2 Klein 9B reference-image try-on" : referenceProvider === "gemini" ? "Gemini reference-image try-on" : "Reference-image try-on"}</strong> uses your uploaded reference photos.</p>
+              {!isAiModelMode && referenceProvider === "cloudflare" && <p className="text-[#7A736B]">Both model and jewelry photos are sent to Cloudflare with your existing category and styling instructions. Reference copies are resized for the model; output dimensions follow the selected aspect ratio, up to 1536 pixels here.</p>}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Left Column: Human Model Reference OR AI Virtual Persona Badge Card */}
               {!isAiModelMode ? (
@@ -620,11 +646,17 @@ export default function TryOnWorkspacePage() {
               <div className="p-4 rounded-2xl bg-[#FFF6F6] border border-[#F6D2D2] flex items-start gap-3 text-xs text-[#C93B3B] animate-in fade-in">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#C93B3B]" />
                 <div className="flex-1">
-                  <p className="font-semibold">Category or Anatomical Mismatch</p>
-                  <p className="mt-0.5 text-[#A53030] leading-relaxed">{generationError}</p>
+                  <p className="font-semibold">{generationErrorCode === "INVALID_CATEGORY" ? "Category or Anatomical Mismatch" : "Generation failed"}</p>
+                  <p className="mt-0.5 text-[#A53030] leading-relaxed">{generationErrorCode === "AI_PROVIDER_ERROR" && /403|PERMISSION_DENIED/.test(generationError)
+                    ? "The image provider denied access. Check the configured provider credentials and account permissions."
+                    : generationError}</p>
+                  {generationErrorCode === "INVALID_CATEGORY" ? (
                   <p className="mt-1.5 text-[11px] text-[#7A736B]">
                     Please select the matching category for your uploaded images or upload an image showing the required body area.
                   </p>
+                  ) : (
+                    <button type="button" onClick={switchToCloudflare} className="mt-3 rounded-lg bg-[#1A1715] text-white px-4 py-2">Use Cloudflare instead</button>
+                  )}
                 </div>
               </div>
             )}
@@ -664,8 +696,8 @@ export default function TryOnWorkspacePage() {
                 <Sparkles className="w-4 h-4 mr-2 text-[#D8B77E]" />
                 <span>
                   {isAiModelMode
-                    ? "Generate Virtual Model Try-On"
-                    : "Generate Virtual Try-On"}
+                    ? "Generate Model Try-On · Gemini"
+                    : referenceProvider === "cloudflare" ? "Generate Virtual Try-On · Cloudflare" : referenceProvider === "gemini" ? "Generate Virtual Try-On · Gemini" : "Generate Virtual Try-On"}
                 </span>
               </Button>
             </div>

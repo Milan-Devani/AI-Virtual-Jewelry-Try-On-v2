@@ -19,6 +19,29 @@ const TOKEN_KEY = "jewelai_auth_token";
 const USER_KEY = "jewelai_cached_user";
 const MEMBERSHIP_KEY = "jewelai_cached_membership";
 
+export async function getReferenceImageProvider(): Promise<"cloudflare" | "gemini"> {
+  const response = await fetch(`${API_BASE_URL}/health`);
+  if (!response.ok) throw new Error("Could not read image provider configuration.");
+  const data = await response.json();
+  return data.referenceTryOn?.provider === "cloudflare" ? "cloudflare" : "gemini";
+}
+
+export async function generateTextImageApi(prompt: string) {
+  const token = getAuthToken();
+  if (!token) throw new Error("Please sign in to generate an image.");
+  const response = await fetch(`${API_BASE_URL}/text-to-image/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ prompt }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.success) {
+    throw new Error(data.error?.message || data.message || "Image generation failed.");
+  }
+  if (data.data.credits) dispatchCreditsUpdated(data.data.credits);
+  return { ...data.data, imageUrl: normalizeMediaUrl(data.data.imageUrl) } as { id: string; imageUrl: string };
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);

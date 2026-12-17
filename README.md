@@ -174,3 +174,61 @@ Suite covers:
 =======
 # AI-Virtual-Jewelry-Try-On
 >>>>>>> d0c715f3e8c9f8700934e3a3691976521935f640
+
+
+## Cloudflare text-to-image
+
+Text to Image uses Cloudflare Workers AI FLUX Schnell. The Studio opens on Upload Model (2 Imgs).
+Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `backend/.env`
+(or in the hosting service environment), then restart the backend. The token
+needs Workers AI access for the configured account. Keep it server-side.
+
+Upload Model (2 Imgs) uses Cloudflare FLUX.2 Klein 9B when
+`TRYON_IMAGE_PROVIDER=cloudflare`. It sends the existing prompt unchanged plus
+the model and jewelry references, in that order. Reference copies are resized
+below 512 pixels per side for Cloudflare; originals are preserved. Output sizes
+are 1024x1024, 768x1024, 1024x1280, or 1536x864 according to aspect ratio,
+not native 2K/4K despite the unchanged prompt quality target. This path does not
+call the optional Gemini anatomical pre-check; local upload validation remains.
+Set `TRYON_IMAGE_PROVIDER=gemini` and restart to restore the original path.
+Product-only mode, photoshoots, and video retain their existing providers.
+FLUX Schnell remains text-only; Klein 9B handles the two-reference workflow.
+The authenticated `POST /api/text-to-image/generate` endpoint accepts
+`{"prompt":"your image description"}`, checks membership and credits,
+and records one credit after successful generation and upload.
+
+From `backend`, run `npm run test:cloudflare` for a live provider test.
+It writes `test-output/cloudflare-sample.jpg` (or `.png`); this consumes
+Cloudflare usage but does not debit an application user's credits.
+Run `npm run test:local` for regression tests using mock data without connecting
+to the configured database.
+
+Test two references without deducting application credits: from `backend`, run
+`npx tsx scripts/test-cloudflare-tryon.ts <model-file> <jewelry-file>`. This calls
+Cloudflare and consumes provider usage; output is written under `test-output`.
+
+
+## Render and Supabase keep-alive
+
+`.github/workflows/keep-alive.yml` runs at minutes 03, 13, 23, 33, 43, and 53
+of every hour (UTC). It calls `/api/health?check=database` on Render.
+The optional database probe executes a read-only `SELECT 1` through the existing
+Prisma connection, so the request checks both Render and Supabase. Normal
+`/api/health` requests retain their previous response and do not query the database.
+Repeated database probes are briefly cached, and database failures return 503
+without exposing connection details. No user data, credits, or AI providers are touched.
+
+Activation:
+1. Deploy the updated backend to Render with its existing Supabase `DATABASE_URL`.
+2. Push the workflow to the GitHub repository's default branch.
+3. If needed, set the repository Actions variable `RENDER_HEALTH_URL` to the full
+   backend health URL, without query parameters. The workflow defaults to
+   `https://ai-virtual-jewelry-try-on.onrender.com/api/health`.
+4. Open GitHub Actions, select **Render and Supabase health check**, and use
+   **Run workflow** to verify the first run. Confirm both status and database are `ok`.
+
+No Cloudflare or Supabase keys belong in this workflow. GitHub scheduling is
+best effort and can be delayed; public repositories can have schedules disabled
+after 60 days without repository activity. This does not guarantee continuous
+uptime or resume an already-paused Supabase project; restore that in Supabase first.
+The job is not active merely because the workflow exists locally.

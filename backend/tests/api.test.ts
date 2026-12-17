@@ -18,6 +18,17 @@ const userToken = authService.generateToken({
 });
 
 describe("API Endpoints & Health Check", () => {
+  it("POST /api/text-to-image/generate requires authentication", async () => {
+    const res = await request(app).post("/api/text-to-image/generate").send({ prompt: "gold necklace" });
+    expect(res.status).toBe(401);
+  });
+
+  it("POST /api/text-to-image/generate rejects an empty prompt before contacting Cloudflare", async () => {
+    const res = await request(app).post("/api/text-to-image/generate")
+      .set("Authorization", `Bearer ${adminToken}`).send({ prompt: "" });
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toContain("2048");
+  });
   it("GET /api/health returns 200 OK with server status", async () => {
     const res = await request(app).get("/api/health");
     expect(res.status).toBe(200);

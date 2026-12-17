@@ -33,6 +33,11 @@ const envSchema = z.object({
   GEMINI_IMAGE_MODEL: z.string().default("gemini-3-pro-image"),
   GEMINI_VIDEO_MODEL: z.string().default("veo-3.1-generate-preview"),
 
+  // Cloudflare text-to-image (FLUX does not accept reference images)
+  CLOUDFLARE_ACCOUNT_ID: z.string().default(""),
+  CLOUDFLARE_API_TOKEN: z.string().default(""),
+  TRYON_IMAGE_PROVIDER: z.enum(["gemini", "cloudflare"]).default("gemini"),
+
   // UPI Configuration
   UPI_ID: z.string().default("jewelai@upi"),
   UPI_QR_CODE_URL: z
@@ -83,6 +88,13 @@ export const config = {
     imageModel: env.GEMINI_IMAGE_MODEL,
     videoModel: env.GEMINI_VIDEO_MODEL || "veo-3.1-generate-preview",
   },
+  cloudflare: {
+    accountId: env.CLOUDFLARE_ACCOUNT_ID,
+    apiToken: env.CLOUDFLARE_API_TOKEN,
+    imageModel: "@cf/black-forest-labs/flux-1-schnell",
+    referenceModel: "@cf/black-forest-labs/flux-2-klein-9b",
+  },
+  tryOnImageProvider: env.TRYON_IMAGE_PROVIDER,
   video: {
     falKey: env.FAL_KEY || process.env.FAL_KEY || "",
     hfToken: env.HF_TOKEN || process.env.HF_TOKEN || "",

@@ -14,7 +14,9 @@
     "lint": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "test:local": "vitest run --config vitest.mock.config.ts",
+    "test:cloudflare": "tsx scripts/test-cloudflare.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.758.0",
